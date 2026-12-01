@@ -461,15 +461,20 @@ questão, quadriculado de 5 mm por padrão**: primeiro um quadro de 40 mm para
 o estudante escrever os **termos-chave** (copiar da mini-aula já vale como
 anotação), depois "Minhas anotações" de 50 mm. "Em página própria" separa a mini-aula numa página com a pauta;
 "Não" a tira.
-**Fluxo corrido** (2026-10-27, a pedido do usuário: "zero espaço em branco"):
-a ficha tem a altura do seu conteúdo e a seguinte começa logo depois, na
-mesma página — nenhuma página fica em branco por causa de uma ficha curta.
-No impresso, `.questao { break-after: auto }`, o cabeçalho da ficha não fica
-órfão no fim da folha (`break-after: avoid`), e os blocos que não se partem
-(figura, post-its, faixa dos QR codes, quadro dos termos) são os únicos que
-ainda podem deixar um resto de página. O espaço do estudante é fixo: 40 mm de
-termos-chave e 50 mm de anotações. Não existem mais as classes `dupla` e
-`tripla`; `caderno.js` só estima, pela posição de cada ficha, a página que o
+**Cada questão no alto de uma página** (2026-12-01, a pedido do usuário; de
+2026-10-27 até então era o fluxo corrido, com a ficha seguinte logo depois da
+anterior): no impresso, `.questao { break-before: page }`; o divisor da área
+abre a página e a primeira ficha vem embaixo dele (`.divisor + .questao {
+break-before: auto }`). O branco que ficaria no pé da última página de cada
+ficha vira quadriculado: o `pdf.py` mede esse branco na 1ª passada e o passa
+pela URL (`?sobra=12.5,0,48.2,…`, mm, na ordem das fichas), e o `caderno.js`
+o soma à pauta "Minhas anotações" (`.notas .linhas { min-height: calc(50mm +
+var(--sobra, 0mm)) }`). Impresso pelo navegador, sem a medida, a ficha começa
+no alto da página e a pauta fica com os 50 mm. O cabeçalho da ficha não fica
+órfão (`break-after: avoid`), e os blocos que não se partem (figura,
+post-its, faixa dos QR codes, quadro dos termos) ainda podem deixar um resto
+de página no meio de uma ficha. A ficha não tem `min-height` nem as classes
+`dupla`/`tripla`; `caderno.js` só estima, ficha a ficha, a página que o
 índice mostra no navegador (nos PDFs publicados o `pdf.py` lê as páginas
 reais e as passa pela URL, ver "PDF"). A opção "Letra grande" aumenta
 enunciado, alternativas, comentário e Simplificando.
@@ -491,8 +496,8 @@ Simplificando, Sobre a matéria (página própria / na ficha / não), figuras,
 anotações (quadriculado / pauta / em branco), letra, folha, resumo, nome; as mesmas opções valem pela URL
 (`caderno/?area=ped&materia=junto`), sem gravar. Cores impressas de verdade
 (`print-color-adjust: exact`). Para conferir, meça `.questao` no navegador:
-ela tem a altura do conteúdo (fluxo corrido; a medida da estimativa do
-índice é feita na geometria do papel).
+ela tem a altura do conteúdo (a medida da estimativa do índice é feita na
+geometria do papel).
 
 ### PDF
 
@@ -507,7 +512,12 @@ cabeçalho da ficha); a segunda com essas páginas na URL
 (`caderno/?area=ped&paginas=6,10,…`), que o caderno escreve no índice no lugar
 da estimativa. Depois confere o PDF: a capa cabe numa página, o rodapé
 "Página 1 de N" bate com o total e o índice bate com as fichas — sai 1 se
-algo não bater. Em 2026-10-12, com os QR codes e o índice paginado: `caderno-ped.pdf` 170 páginas (20 MB),
+algo não bater. Desde 2026-12-01 a 1ª passada também mede, ficha a ficha, o
+branco no pé da última página (o ponto mais baixo pintado na área útil que
+não seja fundo branco); a 2ª passa esses milímetros pela URL (`&sobra=`,
+menos 1,5 mm de folga), e a conferência exige cada ficha no alto da sua
+página (cabeçalho até 25 mm do topo), nas mesmas páginas da 1ª passada, e no
+máximo 6 mm em branco no pé da última página. Em 2026-10-12, com os QR codes e o índice paginado: `caderno-ped.pdf` 170 páginas (20 MB),
 `caderno-prev.pdf` 172 páginas (21 MB),
 `caderno-cir.pdf` 176 páginas (20 MB),
 `caderno-go.pdf` 166 páginas (19 MB),
@@ -553,8 +563,8 @@ legenda e a fonte. De Sobre a matéria, prova a forma de cada mini-aula
 (partes na ordem, contagens, tamanho, nada do item) e, no DOM de mentira, a
 terceira aba (mostra, guarda em `susp:aba`, o próximo cartão abre nela e um
 cartão sem ela abre no Comentário), o bloco na ficha com as respostas à
-vista e a opção que o desliga, e o CSS do fluxo corrido (sem `min-height`,
-sem `dupla`/`tripla`, cabeçalho que não fica órfão).
+vista e a opção que o desliga, e o CSS das fichas (cada uma no alto de uma página, sem `min-height`,
+sem `dupla`/`tripla`, cabeçalho que não fica órfão, pauta com `--sobra`).
 
 `controles.js` é a prova de que o harness não é cego: cada controle altera
 **um** arquivo (`banco.js`, `app.js`, `caderno/caderno.js`, `videos.json`, `v/destino.js` ou

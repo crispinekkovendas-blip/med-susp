@@ -14,6 +14,15 @@ estimativa do navegador. Depois confere o PDF final: o rodapé "Página 1 de
 N" bate com o número de páginas e o índice bate com as fichas. Sai 1 se
 algo não bater.
 
+Cada questão começa no alto de uma página (2026-12-01). A 1ª passada também
+mede, ficha a ficha, o branco no pé da última página dela (o ponto mais baixo
+pintado na área útil — texto, imagem ou traço que não seja fundo branco); a
+2ª passa esses milímetros pela URL (?sobra=…, menos FOLGA_MM), e o caderno os
+soma à pauta "Minhas anotações": o quadriculado vai até o fim da folha. A
+conferência exige cada ficha no alto da sua página (cabeçalho a até
+TOPO_MAX_MM do topo), nas mesmas páginas da 1ª passada, e no máximo
+SOBRA_MAX_MM em branco no pé da última página de cada uma.
+
 As opções do caderno vão pela URL (?area=ped&materia=pagina…), que caderno.js
 lê sem gravar; o padrão é Sobre a matéria depois do comentário, com figuras
 e quadriculado. O caderno é servido por um http.server local (o file:// não serve para
@@ -77,8 +86,39 @@ def indice_do_mapa(caminho, quantas):
         if len(idx) >= quantas: break
     return idx[:quantas]
 
-def conferir_pdf(caminho, etiquetas):
-    """devolve a lista de problemas: rodapé e índice contra o conteúdo"""
+# --- cada questão no alto de uma página; o pé da última página da ficha, quadriculado ----------
+# A área útil é a do @page do caderno.css (16 mm de margem em cima e embaixo): as caixas de margem
+# (cabeçalho, site, "Página X de Y") ficam fora dela e não contam como conteúdo.
+MARGEM_MM = 16
+PT_POR_MM = 72 / 25.4
+FOLGA_MM = 1.5      # a pauta cresce um pouco menos que o branco medido: o arredondamento do Chrome não abre página
+SOBRA_MAX_MM = 6    # conferência: no pé da última página de cada ficha sobram no máximo 6 mm em branco
+TOPO_MAX_MM = 25    # conferência: o cabeçalho da ficha fica no alto da página (a primeira vem embaixo do divisor da área)
+
+def fim_do_conteudo(pagina):
+    """a altura (pt, do topo da folha) do ponto mais baixo pintado na área útil da página: texto, imagem
+    ou traço que não seja só fundo branco (o fundo branco da seção desce até o pé de toda página)"""
+    import fitz
+    alto = pagina.rect.height; m = MARGEM_MM * PT_POR_MM
+    dentro = lambda r: r.y0 >= m - 2 and r.y1 <= alto - m + 2 and r.y1 > r.y0
+    branco = lambda c: c is not None and all(x > 0.98 for x in c)
+    ys = [d["rect"].y1 for d in pagina.get_drawings() if dentro(d["rect"]) and not (d.get("color") is None and (d.get("fill") is None or branco(d.get("fill"))))]
+    ys += [fitz.Rect(b["bbox"]).y1 for b in pagina.get_text("dict")["blocks"] if dentro(fitz.Rect(b["bbox"]))]
+    ys += [fitz.Rect(i["bbox"]).y1 for i in pagina.get_image_info() if dentro(fitz.Rect(i["bbox"]))]
+    return max(ys) if ys else m
+
+def sobras(caminho, ini):
+    """os mm em branco no pé da última página de cada ficha: ela termina na véspera da seguinte; a última,
+    na véspera do Gabarito resumido (ou do Meu resultado)"""
+    import fitz
+    doc = fitz.open(caminho); n = doc.page_count; m = MARGEM_MM * PT_POR_MM
+    depois = next((i + 1 for i in range(ini[-1], n) if doc[i].search_for("As letras de todas as fichas") or doc[i].search_for("Meu resultado")), n + 1)
+    ultimas = [p - 1 for p in ini[1:]] + [depois - 1]
+    return [max(0.0, (doc[p - 1].rect.height - m - fim_do_conteudo(doc[p - 1])) / PT_POR_MM) for p in ultimas]
+
+def conferir_pdf(caminho, etiquetas, ini_antes=None):
+    """devolve a lista de problemas: rodapé e índice contra o conteúdo; cada ficha no alto de uma página,
+    nas páginas da 1ª passada, com o pé da última página preenchido pelo quadriculado"""
     import fitz
     doc = fitz.open(caminho); n = doc.page_count; problemas = []
     if not doc[0].search_for("Página 1 de %d" % n): problemas.append("rodapé: a página 1 não diz 'Página 1 de %d'" % n)
@@ -89,6 +129,15 @@ def conferir_pdf(caminho, etiquetas):
         if p is None: problemas.append("ficha '%s' não encontrada" % et)
     idx = indice_do_mapa(caminho, len(etiquetas))
     if idx != ini: problemas.append("índice: o mapa diz %s… e as fichas começam em %s…" % (idx[:6], ini[:6]))
+    if ini_antes is not None and ini != ini_antes: problemas.append("a pauta do pé da página empurrou fichas: na 1ª passada começavam em %s…, agora em %s…" % (ini_antes[:6], ini[:6]))
+    m = MARGEM_MM * PT_POR_MM
+    for et, p in zip(etiquetas, ini):
+        if p is None: continue
+        topo = (min(r.y0 for r in doc[p - 1].search_for(et)) - m) / PT_POR_MM
+        if topo > TOPO_MAX_MM: problemas.append("ficha '%s' não começa no alto da página %d (cabeçalho a %.0f mm do topo)" % (et, p, topo))
+    if None not in ini:
+        for et, s in zip(etiquetas, sobras(caminho, ini)):
+            if s > SOBRA_MAX_MM: problemas.append("ficha '%s': %.0f mm em branco no pé da última página (o quadriculado não chegou ao fim da folha)" % (et, s))
     return problemas
 
 def imprimir(nome, query):
@@ -119,13 +168,16 @@ if __name__ == "__main__":
           for vol in volumes:
             ets = rotulos(a, vol); nome = "caderno-%s.pdf" % a if vol in (None, 1) else "caderno-%s-2.pdf" % a; caminho = os.path.join(RAIZ, "pdf", nome)
             consulta = "area=" + a + ("" if vol is None else "&volume=%d" % vol); etiqueta = a if vol is None else "%s vol. %d" % (a, vol)
-            # 1ª passada: só para ler onde cada ficha começa
+            # 1ª passada: onde cada ficha começa e quanto branco sobra no pé da última página dela
             if imprimir(nome, consulta) is None: erros += 1; continue
             ini = inicios(caminho, ets)
             if None in ini: print("   !", etiqueta, "ficha sem etiqueta na 1ª passada", flush=True); erros += 1; continue
-            # 2ª passada: o índice exato, pela URL
-            if imprimir(nome, "%s&paginas=%s" % (consulta, ",".join(map(str, ini)))) is None: erros += 1; continue
-            problemas = conferir_pdf(caminho, ets)
+            sob = sobras(caminho, ini)
+            print("   %s: 1ª passada, branco no pé das fichas: média %.0f mm, maior %.0f mm" % (etiqueta, sum(sob) / len(sob), max(sob)), flush=True)
+            # 2ª passada: o índice exato e a pauta até o pé da página, pela URL
+            pauta = ",".join("%.1f" % max(0.0, s - FOLGA_MM) for s in sob)
+            if imprimir(nome, "%s&paginas=%s&sobra=%s" % (consulta, ",".join(map(str, ini)), pauta)) is None: erros += 1; continue
+            problemas = conferir_pdf(caminho, ets, ini)
             for pr in problemas: print("   !", etiqueta, pr, flush=True)
             print("   %s: %s" % (etiqueta, "índice e rodapé conferem" if not problemas else "%d problema(s)" % len(problemas)), flush=True)
             erros += len(problemas)
