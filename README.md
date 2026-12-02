@@ -517,7 +517,12 @@ branco no pé da última página (o ponto mais baixo pintado na área útil que
 não seja fundo branco); a 2ª passa esses milímetros pela URL (`&sobra=`,
 menos 1,5 mm de folga), e a conferência exige cada ficha no alto da sua
 página (cabeçalho até 25 mm do topo), nas mesmas páginas da 1ª passada, e no
-máximo 6 mm em branco no pé da última página. Em 2026-10-12, com os QR codes e o índice paginado: `caderno-ped.pdf` 170 páginas (20 MB),
+máximo 6 mm em branco no pé da última página (a primeira ficha, embaixo do
+divisor da área, pode descer 15 mm a mais). Se a pauta, ao crescer, ainda
+deixa branco em alguma ficha (o Chrome às vezes a reparte de outro jeito), o
+`pdf.py` imprime de novo — até cinco passadas — dando a essa ficha o que
+faltou; a que empurrar a ficha seguinte volta ao tamanho anterior. Os PDFs
+ficam no artefato mesmo quando a conferência falha. Em 2026-10-12, com os QR codes e o índice paginado: `caderno-ped.pdf` 170 páginas (20 MB),
 `caderno-prev.pdf` 172 páginas (21 MB),
 `caderno-cir.pdf` 176 páginas (20 MB),
 `caderno-go.pdf` 166 páginas (19 MB),
